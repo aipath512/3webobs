@@ -2766,7 +2766,7 @@ async function sendLeadEmail(env, rec, report) {
       body: JSON.stringify({
         from: MAIL_FROM,
         to: [rec.email],
-        reply_to: 'contact@5thelement.ai',
+        reply_to: 'contact@aiventure.ro',
         subject: body.subject,
         text: body.text,
         html: body.html
