@@ -20,7 +20,7 @@
       "address_region": "București",
       "address_country": "RO"
     },
-    "contact": "contact@5thelement.ai",
+    "contact": "contact@aiventure.ro",
     "representative": "Dan Ionesco"
   },
   "governance_principles": [
@@ -95,7 +95,7 @@
       "principle": "Actions involving payment, contractual commitment, irreversible external effects or other consequential operations should require explicit authorization where the applicable capability supports such actions."
     },
     "explanation_available": true,
-    "contact_for_explanation": "contact@5thelement.ai"
+    "contact_for_explanation": "contact@aiventure.ro"
   },
   "observation_governance": {
     "public_resources_only": true,
@@ -158,7 +158,7 @@
     "access_controls_bypassed": false,
     "vulnerability_testing": false,
     "reasonable_rate_behavior": true,
-    "exclusion_contact": "contact@5thelement.ai",
+    "exclusion_contact": "contact@aiventure.ro",
     "acceptable_use": "https://3webobs.com/policy.html"
   },
   "transparency": {

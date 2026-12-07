@@ -120,6 +120,6 @@
   "enforcement": {
     "technical": "rate limiting only",
     "legal": "https://3webobs.com/policy.html",
-    "exclusion_requests": "contact@5thelement.ai"
+    "exclusion_requests": "contact@aiventure.ro"
   }
 }

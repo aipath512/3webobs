@@ -9,7 +9,7 @@
   CUI: 51415878 · J2025016406000 · EUID: ROONRC.J2025016406000
   CAEN 6210 — Custom software development
   Incorporated: 07.03.2025
-  Contact: contact@5thelement.ai
+  Contact: contact@aiventure.ro
 
 /* SITE */
   Name: 3webs — 3webs Visibility Engine

@@ -18,7 +18,7 @@
       "caen": "6210"
     },
     "contact": {
-      "email": "contact@5thelement.ai",
+      "email": "contact@aiventure.ro",
       "founder": "Dan Ionesco"
     },
     "same_as": [

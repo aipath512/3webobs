@@ -98,7 +98,7 @@
         "path": "/contact.html"
       },
       "channels": [
-        "mailto:contact@5thelement.ai",
+        "mailto:contact@aiventure.ro",
         "https://api.whatsapp.com/send/?phone=40737123540"
       ],
       "idempotent": true
