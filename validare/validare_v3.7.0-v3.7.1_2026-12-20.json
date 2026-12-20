@@ -1,0 +1,374 @@
+{
+ "aiventure.ro": {
+  "v370": {
+   "global": 79,
+   "scores": {
+    "AEO": 73,
+    "GEO": 81,
+    "AIO": 71,
+    "SEO": 92,
+    "AI_SIGNALS": 61,
+    "A2A": 64
+   },
+   "hidden": 79,
+   "google": 79
+  },
+  "v371": {
+   "global": 75,
+   "scores": {
+    "AEO": 73,
+    "GEO": 81,
+    "AIO": 71,
+    "SEO": 92,
+    "AI_SIGNALS": 49,
+    "A2A": 62
+   },
+   "hidden": 75,
+   "google": 75
+  },
+  "geo1": {
+   "id": "geo1",
+   "n": "llms.txt Presence and Quality",
+   "c": "ON-SITE",
+   "w": 8,
+   "status": "pass",
+   "score": 85,
+   "method": "llms.txt raspunde 200 cu format markdown valid (titlu # + structura), 33696 caractere",
+   "state": "neconfirmat",
+   "role": "performanta",
+   "exists": true,
+   "influence": {
+    "google": "nu influenteaza (documentatia Google Search, iunie 2026)",
+    "chatgpt": "neconfirmata",
+    "gemini": "neconfirmata",
+    "perplexity": "neconfirmata",
+    "claude": "neconfirmata",
+    "copilot": "neconfirmata",
+    "agents": "dependenta de implementarea agentului"
+   }
+  },
+  "elig": [
+   {
+    "id": "ai1",
+    "n": "OpenAI Crawler Access Declaration",
+    "status": "pass"
+   },
+   {
+    "id": "ai2",
+    "n": "Anthropic Crawler Access Declaration",
+    "status": "pass"
+   },
+   {
+    "id": "ai3",
+    "n": "Google-Extended Policy Declaration",
+    "status": "pass"
+   },
+   {
+    "id": "ai4",
+    "n": "Perplexity Crawler Access Declaration",
+    "status": "pass"
+   },
+   {
+    "id": "ai5",
+    "n": "Other AI Crawler Access Coverage",
+    "status": "pass"
+   }
+  ],
+  "bots": {
+   "Googlebot": true,
+   "OAI-SearchBot": true,
+   "GPTBot": true,
+   "Google-Extended": true,
+   "PerplexityBot": true,
+   "Bingbot": true,
+   "ClaudeBot": true,
+   "CCBot": true
+  },
+  "states": {
+   "masurat": 126,
+   "neaplicabil": 11,
+   "nemasurat": 29,
+   "neconfirmat": 1
+  },
+  "count": 167
+ },
+ "ecbtax.com": {
+  "v370": {
+   "global": 69,
+   "scores": {
+    "AEO": 60,
+    "GEO": 52,
+    "AIO": 73,
+    "SEO": 90,
+    "AI_SIGNALS": 59,
+    "A2A": 43
+   },
+   "hidden": 69,
+   "google": 69
+  },
+  "v371": {
+   "global": 67,
+   "scores": {
+    "AEO": 60,
+    "GEO": 52,
+    "AIO": 73,
+    "SEO": 90,
+    "AI_SIGNALS": 46,
+    "A2A": 39
+   },
+   "hidden": 67,
+   "google": 67
+  },
+  "geo1": {
+   "id": "geo1",
+   "n": "llms.txt Presence and Quality",
+   "c": "ON-SITE",
+   "w": 8,
+   "status": "pass",
+   "score": 85,
+   "method": "llms.txt raspunde 200 cu format markdown valid (titlu # + structura), 4773 caractere",
+   "state": "neconfirmat",
+   "role": "performanta",
+   "exists": true,
+   "influence": {
+    "google": "nu influenteaza (documentatia Google Search, iunie 2026)",
+    "chatgpt": "neconfirmata",
+    "gemini": "neconfirmata",
+    "perplexity": "neconfirmata",
+    "claude": "neconfirmata",
+    "copilot": "neconfirmata",
+    "agents": "dependenta de implementarea agentului"
+   }
+  },
+  "elig": [
+   {
+    "id": "ai1",
+    "n": "OpenAI Crawler Access Declaration",
+    "status": "pass"
+   },
+   {
+    "id": "ai2",
+    "n": "Anthropic Crawler Access Declaration",
+    "status": "pass"
+   },
+   {
+    "id": "ai3",
+    "n": "Google-Extended Policy Declaration",
+    "status": "pass"
+   },
+   {
+    "id": "ai4",
+    "n": "Perplexity Crawler Access Declaration",
+    "status": "pass"
+   },
+   {
+    "id": "ai5",
+    "n": "Other AI Crawler Access Coverage",
+    "status": "pass"
+   }
+  ],
+  "bots": {
+   "Googlebot": true,
+   "OAI-SearchBot": true,
+   "GPTBot": true,
+   "Google-Extended": true,
+   "PerplexityBot": true,
+   "Bingbot": true,
+   "ClaudeBot": true,
+   "CCBot": true
+  },
+  "states": {
+   "masurat": 125,
+   "neaplicabil": 10,
+   "nemasurat": 31,
+   "neconfirmat": 1
+  },
+  "count": 167
+ },
+ "5thelement.ai": {
+  "v370": {
+   "global": 79,
+   "scores": {
+    "AEO": 79,
+    "GEO": 68,
+    "AIO": 77,
+    "SEO": 90,
+    "AI_SIGNALS": 76,
+    "A2A": 32
+   },
+   "hidden": 79,
+   "google": 79
+  },
+  "v371": {
+   "global": 77,
+   "scores": {
+    "AEO": 79,
+    "GEO": 68,
+    "AIO": 77,
+    "SEO": 90,
+    "AI_SIGNALS": 68,
+    "A2A": 27
+   },
+   "hidden": 77,
+   "google": 77
+  },
+  "geo1": {
+   "id": "geo1",
+   "n": "llms.txt Presence and Quality",
+   "c": "ON-SITE",
+   "w": 8,
+   "status": "pass",
+   "score": 85,
+   "method": "llms.txt raspunde 200 cu format markdown valid (titlu # + structura), 960 caractere",
+   "state": "neconfirmat",
+   "role": "performanta",
+   "exists": true,
+   "influence": {
+    "google": "nu influenteaza (documentatia Google Search, iunie 2026)",
+    "chatgpt": "neconfirmata",
+    "gemini": "neconfirmata",
+    "perplexity": "neconfirmata",
+    "claude": "neconfirmata",
+    "copilot": "neconfirmata",
+    "agents": "dependenta de implementarea agentului"
+   }
+  },
+  "elig": [
+   {
+    "id": "ai1",
+    "n": "OpenAI Crawler Access Declaration",
+    "status": "pass"
+   },
+   {
+    "id": "ai2",
+    "n": "Anthropic Crawler Access Declaration",
+    "status": "pass"
+   },
+   {
+    "id": "ai3",
+    "n": "Google-Extended Policy Declaration",
+    "status": "pass"
+   },
+   {
+    "id": "ai4",
+    "n": "Perplexity Crawler Access Declaration",
+    "status": "pass"
+   },
+   {
+    "id": "ai5",
+    "n": "Other AI Crawler Access Coverage",
+    "status": "pass"
+   }
+  ],
+  "bots": {
+   "Googlebot": true,
+   "OAI-SearchBot": true,
+   "GPTBot": true,
+   "Google-Extended": true,
+   "PerplexityBot": true,
+   "Bingbot": true,
+   "ClaudeBot": true,
+   "CCBot": true
+  },
+  "states": {
+   "masurat": 123,
+   "neaplicabil": 12,
+   "nemasurat": 31,
+   "neconfirmat": 1
+  },
+  "count": 167
+ },
+ "3webobs.com": {
+  "v370": {
+   "global": 87,
+   "scores": {
+    "AEO": 84,
+    "GEO": 88,
+    "AIO": 85,
+    "SEO": 92,
+    "AI_SIGNALS": 88,
+    "A2A": 87
+   },
+   "hidden": 87,
+   "google": 87
+  },
+  "v371": {
+   "global": 87,
+   "scores": {
+    "AEO": 84,
+    "GEO": 88,
+    "AIO": 85,
+    "SEO": 92,
+    "AI_SIGNALS": 86,
+    "A2A": 87
+   },
+   "hidden": 87,
+   "google": 87
+  },
+  "geo1": {
+   "id": "geo1",
+   "n": "llms.txt Presence and Quality",
+   "c": "ON-SITE",
+   "w": 8,
+   "status": "pass",
+   "score": 85,
+   "method": "llms.txt raspunde 200 cu format markdown valid (titlu # + structura), 2538 caractere",
+   "state": "neconfirmat",
+   "role": "performanta",
+   "exists": true,
+   "influence": {
+    "google": "nu influenteaza (documentatia Google Search, iunie 2026)",
+    "chatgpt": "neconfirmata",
+    "gemini": "neconfirmata",
+    "perplexity": "neconfirmata",
+    "claude": "neconfirmata",
+    "copilot": "neconfirmata",
+    "agents": "dependenta de implementarea agentului"
+   }
+  },
+  "elig": [
+   {
+    "id": "ai1",
+    "n": "OpenAI Crawler Access Declaration",
+    "status": "pass"
+   },
+   {
+    "id": "ai2",
+    "n": "Anthropic Crawler Access Declaration",
+    "status": "pass"
+   },
+   {
+    "id": "ai3",
+    "n": "Google-Extended Policy Declaration",
+    "status": "pass"
+   },
+   {
+    "id": "ai4",
+    "n": "Perplexity Crawler Access Declaration",
+    "status": "pass"
+   },
+   {
+    "id": "ai5",
+    "n": "Other AI Crawler Access Coverage",
+    "status": "pass"
+   }
+  ],
+  "bots": {
+   "Googlebot": true,
+   "OAI-SearchBot": true,
+   "GPTBot": true,
+   "Google-Extended": true,
+   "PerplexityBot": true,
+   "Bingbot": true,
+   "ClaudeBot": true,
+   "CCBot": true
+  },
+  "states": {
+   "masurat": 124,
+   "neaplicabil": 10,
+   "nemasurat": 32,
+   "neconfirmat": 1
+  },
+  "count": 167
+ }
+}

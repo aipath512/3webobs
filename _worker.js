@@ -22,7 +22,7 @@ function json(obj, status = 200, extraHeaders = {}) {
 /* ---------- catalogul celor 167 de semnale (id, nume, categorie, greutate) ---------- */
 /* versiune de motor si de registru — apar in fiecare raport, ca doua rapoarte
    sa poata fi comparate fara sa ghicesti ce deploy le-a produs. */
-const ENGINE_VERSION = '3.7.0';
+const ENGINE_VERSION = '3.7.1';
 const RULESET_VERSION = '2026-12-20';
 
 /* ---------- Harta continentelor (v3.7.0, 20 dec 2026) ----------
@@ -33,9 +33,22 @@ const RULESET_VERSION = '2026-12-20';
    In v1 scorul pe continent = scorul de pregatire (SEO/AEO/GEO/AIO), anulat daca
    continentul nu e eligibil. Regulile specifice pe continent se adauga pe masura
    ce sunt dovedite prin masuratori, nu presupuse. */
+/* v3.7.1: ponderile pietei sunt VERSIONATE si ARHIVATE. Un raport retine versiunea
+   folosita; un BEFORE/AFTER se recalculeaza cu aceeasi versiune, ca sa separam
+   evolutia firmei de evolutia instrumentului si a pietei. O versiune noua se ADAUGA,
+   nu se suprascrie. */
+const WEIGHTS_ARCHIVE = {
+  'W-2026-08': {
+    source: 'StatCounter Global Stats · AI chatbot referrals worldwide',
+    population: 'trafic trimis catre site-uri de asistentii AI (clickuri), nu folosire si nu mentiuni fara click',
+    month: '2026-08',
+    hidden: { chatgpt: 79.4, gemini: 10.9, perplexity: 4.31, copilot: 2.79, claude: 2.57 }
+  }
+};
+const WEIGHTS_CURRENT = 'W-2026-08';
 const CONTINENTS = {
-  source: 'StatCounter Global Stats · AI chatbot referrals worldwide',
-  month: '2026-08',
+  source: WEIGHTS_ARCHIVE[WEIGHTS_CURRENT].source,
+  month: WEIGHTS_ARCHIVE[WEIGHTS_CURRENT].month,
   visible: { google: { label: 'Google (Search, AI Overviews, AI Mode)', bots: ['googlebot'] } },
   hidden: {
     chatgpt:    { label: 'ChatGPT',    share: 79.4, bots: ['oaisearch'] },
@@ -48,7 +61,17 @@ const CONTINENTS = {
 /* llms.txt: Google declara oficial ca nu il foloseste (iunie 2026) => 0 la Google.
    Pe continentele AI efectul e neconfirmat => nu se puncteaza pana la dovezi.
    La agenti (A2A) se puncteaza => intra in verdictul A2A, separat de acul alb. */
-const LLMS_RULE = { google: 'nu conteaza (Google nu il foloseste)', ai: 'neconfirmat', agents: 'conteaza' };
+/* v3.7.1: existenta (DA/NU) se masoara; INFLUENTA se declara separat, pe sistem.
+   Accesarea fisierului de catre un robot dovedeste accesul, nu influenta. */
+const LLMS_INFLUENCE = {
+  google: 'nu influenteaza (documentatia Google Search, iunie 2026)',
+  chatgpt: 'neconfirmata', gemini: 'neconfirmata', perplexity: 'neconfirmata',
+  claude: 'neconfirmata', copilot: 'neconfirmata', agents: 'dependenta de implementarea agentului'
+};
+/* Cele 5 semnale de acces ale robotilor = conditii de eligibilitate (lista de verificare),
+   nu performanta. Celelalte 14 semnale AI Signals raman in scorul de performanta. */
+const ELIGIBILITY_IDS = new Set(['ai1', 'ai2', 'ai3', 'ai4', 'ai5']);
+const UNCONFIRMED_IDS = new Set(['geo1']);
 
 const SIG = {"AEO":[{"id":"aeo1","n":"FAQ Structured Data","c":"ON-PAGE","w":9,"wl":["HUMAN_WEB","AI_WEB"],"m":"ESTABLISHED_PRACTICE","pt":true},{"id":"aeo2","n":"HowTo Structured Data Where Applicable","c":"ON-PAGE","w":7,"wl":["HUMAN_WEB","AI_WEB"],"m":"ESTABLISHED_PRACTICE","pt":true},{"id":"aeo3","n":"Question-and-Answer Content Blocks","c":"ON-PAGE","w":9,"wl":["HUMAN_WEB","AI_WEB"],"m":"ESTABLISHED_PRACTICE","pt":true},{"id":"aeo4","n":"Extractable Direct Answer Blocks","c":"ON-PAGE","w":10,"wl":["AI_WEB"],"m":"3WEBS_METHOD","pt":true},{"id":"aeo5","n":"Speakable Structured Data Where Applicable","c":"ON-PAGE","w":5,"wl":["AI_WEB"],"m":"PROVIDER_SPECIFIC","pt":true},{"id":"aeo6","n":"Article Structured Data Where Applicable","c":"ON-PAGE","w":7,"wl":["HUMAN_WEB","AI_WEB"],"m":"ESTABLISHED_PRACTICE","pt":true},{"id":"aeo7","n":"Breadcrumb Structured Data","c":"ON-PAGE","w":7,"wl":["HUMAN_WEB","AI_WEB"],"m":"ESTABLISHED_PRACTICE","pt":true},{"id":"aeo8","n":"Table of Contents and Section Anchors","c":"ON-PAGE","w":6,"wl":["HUMAN_WEB","AI_WEB"],"m":"ESTABLISHED_PRACTICE","pt":true},{"id":"aeo9","n":"External Entity Disambiguation","c":"OFF-PAGE","w":8,"wl":["AI_WEB"],"m":"ESTABLISHED_PRACTICE","pt":true},{"id":"aeo10","n":"Search Knowledge Entity Presence","c":"OFF-PAGE","w":9,"wl":["AI_WEB"],"m":"PROVIDER_SPECIFIC","pt":true},{"id":"aeo11","n":"Direct Answer Formatting","c":"ON-PAGE","w":9,"wl":["HUMAN_WEB","AI_WEB"],"m":"ESTABLISHED_PRACTICE","pt":true},{"id":"aeo12","n":"Intent-Oriented URL Structure","c":"ON-SITE","w":6,"wl":["HUMAN_WEB","AI_WEB"],"m":"ESTABLISHED_PRACTICE","pt":true},{"id":"aeo13","n":"People-Also-Ask Topic Coverage","c":"OFF-PAGE","w":7,"wl":["AI_WEB"],"m":"PROVIDER_SPECIFIC","pt":true},{"id":"aeo14","n":"Featured Answer Extractability","c":"ON-PAGE","w":9,"wl":["AI_WEB"],"m":"ESTABLISHED_PRACTICE","pt":true},{"id":"aeo15","n":"Definition Blocks","c":"ON-PAGE","w":7,"wl":["HUMAN_WEB","AI_WEB"],"m":"ESTABLISHED_PRACTICE","pt":true},{"id":"aeo16","n":"Step-by-Step Content Structure","c":"ON-PAGE","w":7,"wl":["HUMAN_WEB","AI_WEB"],"m":"ESTABLISHED_PRACTICE","pt":true},{"id":"aeo17","n":"Concise Lead Answer","c":"ON-PAGE","w":7,"wl":["AI_WEB"],"m":"3WEBS_METHOD","pt":true},{"id":"aeo18","n":"Natural-Language Query Coverage","c":"ON-PAGE","w":7,"wl":["AI_WEB"],"m":"3WEBS_METHOD","pt":true},{"id":"aeo19","n":"Answer-First Content Structure","c":"ON-PAGE","w":9,"wl":["AI_WEB"],"m":"3WEBS_METHOD","pt":true},{"id":"aeo20","n":"Semantically Descriptive Headings","c":"ON-PAGE","w":8,"wl":["HUMAN_WEB","AI_WEB"],"m":"ESTABLISHED_PRACTICE","pt":true},{"id":"aeo21","n":"Conversational Query Coverage","c":"ON-PAGE","w":8,"wl":["AI_WEB"],"m":"3WEBS_METHOD","pt":true},{"id":"aeo22","n":"Structured Data Relationship Coherence","c":"ON-PAGE","w":7,"wl":["AI_WEB"],"m":"ESTABLISHED_PRACTICE","pt":true},{"id":"aeo23","n":"Rich Result Eligibility","c":"ON-PAGE","w":8,"wl":["HUMAN_WEB","AI_WEB"],"m":"PROVIDER_SPECIFIC","pt":true},{"id":"aeo24","n":"Google AI Overview and AI Mode Source Readiness","c":"ON-PAGE","w":9,"wl":["AI_WEB"],"m":"PROVIDER_SPECIFIC","pt":true},{"id":"aeo25","n":"Context Continuity Across Sections","c":"ON-PAGE","w":7,"wl":["AI_WEB"],"m":"3WEBS_METHOD","pt":true},{"id":"aeo26","n":"Primary Entity Salience","c":"ON-PAGE","w":8,"wl":["AI_WEB"],"m":"3WEBS_METHOD","pt":true},{"id":"aeo27","n":"Semantic HTML Structure","c":"ON-SITE","w":8,"wl":["HUMAN_WEB","AI_WEB"],"m":"STANDARD","pt":true},{"id":"aeo28","n":"ClaimReview Structured Data Where Applicable","c":"ON-PAGE","w":5,"wl":["AI_WEB"],"m":"ESTABLISHED_PRACTICE","pt":true},{"id":"aeo29","n":"Event Structured Data Where Applicable","c":"ON-PAGE","w":5,"wl":["HUMAN_WEB","AI_WEB"],"m":"ESTABLISHED_PRACTICE","pt":true},{"id":"aeo30","n":"Product Structured Data Where Applicable","c":"ON-PAGE","w":7,"wl":["HUMAN_WEB","AI_WEB"],"m":"ESTABLISHED_PRACTICE","pt":true},{"id":"aeo31","n":"LocalBusiness Structured Data Where Applicable","c":"ON-PAGE","w":6,"wl":["HUMAN_WEB","AI_WEB"],"m":"ESTABLISHED_PRACTICE","pt":true},{"id":"aeo32","n":"Review and Rating Structured Data Validity","c":"ON-PAGE","w":6,"wl":["HUMAN_WEB","AI_WEB"],"m":"ESTABLISHED_PRACTICE","pt":true},{"id":"aeo33","n":"Video Structured Data Where Applicable","c":"ON-PAGE","w":5,"wl":["HUMAN_WEB","AI_WEB"],"m":"ESTABLISHED_PRACTICE","pt":true},{"id":"aeo34","n":"Person and Author Structured Data","c":"ON-PAGE","w":7,"wl":["AI_WEB"],"m":"ESTABLISHED_PRACTICE","pt":true}],"GEO":[{"id":"geo1","n":"llms.txt Presence and Quality","c":"ON-SITE","w":8,"wl":["AI_WEB"],"m":"EMERGING","pt":true},{"id":"geo2","n":"AI Policy Declaration File","c":"ON-SITE","w":6,"wl":["AI_WEB","MACHINE_WEB"],"m":"3WEBS_METHOD","pt":true},{"id":"geo3","n":"robots.txt AI Crawler Directives","c":"ON-SITE","w":9,"wl":["AI_WEB"],"m":"STANDARD","pt":true},{"id":"geo4","n":"Entity Graph Structured Data","c":"ON-SITE","w":10,"wl":["AI_WEB"],"m":"ESTABLISHED_PRACTICE","pt":true},{"id":"geo5","n":"Organization Structured Data Completeness","c":"ON-PAGE","w":9,"wl":["AI_WEB"],"m":"ESTABLISHED_PRACTICE","pt":true},{"id":"geo6","n":"External Identity References","c":"OFF-PAGE","w":8,"wl":["AI_WEB"],"m":"ESTABLISHED_PRACTICE","pt":true},{"id":"geo7","n":"Independent Knowledge-Graph Entity Presence","c":"OFF-PAGE","w":9,"wl":["AI_WEB"],"m":"ESTABLISHED_PRACTICE","pt":true},{"id":"geo8","n":"ai.json Identity Declaration","c":"ON-SITE","w":6,"wl":["AI_WEB","MACHINE_WEB"],"m":"3WEBS_METHOD","pt":true},{"id":"geo9","n":"Intent Declaration","c":"ON-SITE","w":6,"wl":["MACHINE_WEB"],"m":"3WEBS_METHOD","pt":true},{"id":"geo10","n":"Machine-Readable Governance Declaration","c":"ON-SITE","w":6,"wl":["AI_WEB","MACHINE_WEB"],"m":"3WEBS_METHOD","pt":true},{"id":"geo11","n":"Machine-Readable Entity Registry","c":"ON-SITE","w":7,"wl":["AI_WEB","MACHINE_WEB"],"m":"3WEBS_METHOD","pt":true},{"id":"geo12","n":"Independent Organization Profile Presence","c":"OFF-PAGE","w":6,"wl":["AI_WEB"],"m":"ESTABLISHED_PRACTICE","pt":true},{"id":"geo13","n":"LinkedIn Entity Presence and Consistency","c":"OFF-PAGE","w":6,"wl":["AI_WEB"],"m":"ESTABLISHED_PRACTICE","pt":true},{"id":"geo14","n":"Independent Editorial Mentions","c":"OFF-PAGE","w":8,"wl":["AI_WEB"],"m":"ESTABLISHED_PRACTICE","pt":true},{"id":"geo15","n":"Author Experience and Expertise Evidence","c":"OFF-PAGE","w":8,"wl":["AI_WEB"],"m":"ESTABLISHED_PRACTICE","pt":true},{"id":"geo16","n":"Brand Entity Consistency","c":"ON-PAGE","w":9,"wl":["AI_WEB"],"m":"3WEBS_METHOD","pt":true},{"id":"geo17","n":"Canonical URL Consistency","c":"ON-SITE","w":8,"wl":["HUMAN_WEB","AI_WEB"],"m":"STANDARD","pt":true},{"id":"geo18","n":"Hreflang Language and Region Targeting","c":"ON-SITE","w":6,"wl":["HUMAN_WEB","AI_WEB"],"m":"STANDARD","pt":true},{"id":"geo19","n":"Local Identity Citation Consistency","c":"OFF-PAGE","w":6,"wl":["AI_WEB"],"m":"ESTABLISHED_PRACTICE","pt":true},{"id":"geo20","n":"Google Business Profile Where Applicable","c":"OFF-PAGE","w":7,"wl":["HUMAN_WEB","AI_WEB"],"m":"PROVIDER_SPECIFIC","pt":true},{"id":"geo21","n":"Named Entity Clarity","c":"ON-PAGE","w":8,"wl":["AI_WEB"],"m":"3WEBS_METHOD","pt":true},{"id":"geo22","n":"Geographic Context Explicitness","c":"ON-PAGE","w":6,"wl":["AI_WEB"],"m":"3WEBS_METHOD","pt":true},{"id":"geo23","n":"Open Graph Metadata Completeness","c":"ON-PAGE","w":6,"wl":["HUMAN_WEB","AI_WEB"],"m":"ESTABLISHED_PRACTICE","pt":true},{"id":"geo24","n":"Social Card Metadata Completeness","c":"ON-PAGE","w":5,"wl":["HUMAN_WEB","AI_WEB"],"m":"ESTABLISHED_PRACTICE","pt":true},{"id":"geo25","n":"Integrity Manifest Presence and Validity","c":"ON-SITE","w":7,"wl":["MACHINE_WEB"],"m":"3WEBS_METHOD","pt":true},{"id":"geo26","n":"Machine-Readable Change History","c":"ON-SITE","w":6,"wl":["MACHINE_WEB"],"m":"3WEBS_METHOD","pt":true},{"id":"geo27","n":"Dataset Structured Data Where Applicable","c":"ON-PAGE","w":6,"wl":["AI_WEB"],"m":"ESTABLISHED_PRACTICE","pt":true},{"id":"geo28","n":"External Entity Link Quality","c":"OFF-PAGE","w":8,"wl":["AI_WEB"],"m":"ESTABLISHED_PRACTICE","pt":true}],"AIO":[{"id":"aio1","n":"Topical Coverage Depth","c":"ON-PAGE","w":10,"wl":["AI_WEB"],"m":"3WEBS_METHOD","pt":true},{"id":"aio2","n":"Semantic Topic Cluster Coverage","c":"ON-PAGE","w":9,"wl":["AI_WEB"],"m":"3WEBS_METHOD","pt":true},{"id":"aio3","n":"Content Freshness Evidence","c":"ON-PAGE","w":8,"wl":["HUMAN_WEB","AI_WEB"],"m":"ESTABLISHED_PRACTICE","pt":true},{"id":"aio4","n":"External Experience Expertise Authority Trust Evidence","c":"OFF-PAGE","w":9,"wl":["AI_WEB"],"m":"ESTABLISHED_PRACTICE","pt":true},{"id":"aio5","n":"Expertise Evidence in Content","c":"ON-PAGE","w":9,"wl":["AI_WEB"],"m":"3WEBS_METHOD","pt":true},{"id":"aio6","n":"Information Density","c":"ON-PAGE","w":8,"wl":["AI_WEB"],"m":"3WEBS_METHOD","pt":true},{"id":"aio7","n":"Source Citation Quality","c":"ON-PAGE","w":9,"wl":["AI_WEB"],"m":"3WEBS_METHOD","pt":true},{"id":"aio8","n":"Explicit AI Crawler Access Policy","c":"ON-SITE","w":9,"wl":["AI_WEB"],"m":"STANDARD","pt":true},{"id":"aio9","n":"Public Content AI Fetchability","c":"ON-SITE","w":9,"wl":["AI_WEB"],"m":"3WEBS_METHOD","pt":true},{"id":"aio10","n":"Perplexity Citation Observation","c":"OFF-PAGE","w":7,"wl":["AI_WEB"],"m":"PROVIDER_SPECIFIC","pt":true},{"id":"aio11","n":"ChatGPT Search Citation Observation","c":"OFF-PAGE","w":8,"wl":["AI_WEB"],"m":"PROVIDER_SPECIFIC","pt":true},{"id":"aio12","n":"Google AI Grounding Observation","c":"OFF-PAGE","w":8,"wl":["AI_WEB"],"m":"PROVIDER_SPECIFIC","pt":true},{"id":"aio13","n":"Claude Web Citation Observation","c":"OFF-PAGE","w":7,"wl":["AI_WEB"],"m":"PROVIDER_SPECIFIC","pt":true},{"id":"aio14","n":"AI Retrieval Discoverability Evidence","c":"OFF-PAGE","w":7,"wl":["AI_WEB"],"m":"EXPERIMENTAL","pt":true},{"id":"aio15","n":"Unique First-Party Data","c":"ON-PAGE","w":10,"wl":["AI_WEB"],"m":"3WEBS_METHOD","pt":true},{"id":"aio16","n":"Original Definition Evidence","c":"ON-PAGE","w":8,"wl":["AI_WEB"],"m":"3WEBS_METHOD","pt":true},{"id":"aio17","n":"Original Analysis and Thought Leadership Evidence","c":"ON-PAGE","w":8,"wl":["AI_WEB"],"m":"3WEBS_METHOD","pt":true},{"id":"aio18","n":"Topic Completeness","c":"ON-PAGE","w":7,"wl":["AI_WEB"],"m":"3WEBS_METHOD","pt":true},{"id":"aio19","n":"Internal Semantic Link Graph","c":"ON-SITE","w":8,"wl":["HUMAN_WEB","AI_WEB"],"m":"3WEBS_METHOD","pt":true},{"id":"aio20","n":"Concept Cluster Coverage","c":"ON-PAGE","w":8,"wl":["AI_WEB"],"m":"3WEBS_METHOD","pt":true},{"id":"aio21","n":"Comparative and Contrastive Analysis","c":"ON-PAGE","w":7,"wl":["AI_WEB"],"m":"3WEBS_METHOD","pt":true},{"id":"aio22","n":"Retrieval-Friendly Content Structure","c":"ON-PAGE","w":9,"wl":["AI_WEB"],"m":"3WEBS_METHOD","pt":true},{"id":"aio23","n":"Section-Level Summarizability","c":"ON-PAGE","w":8,"wl":["AI_WEB"],"m":"3WEBS_METHOD","pt":true},{"id":"aio24","n":"Table and List Extractability","c":"ON-PAGE","w":7,"wl":["AI_WEB"],"m":"3WEBS_METHOD","pt":true},{"id":"aio25","n":"Content Version and Date Traceability","c":"ON-SITE","w":7,"wl":["AI_WEB","MACHINE_WEB"],"m":"3WEBS_METHOD","pt":true},{"id":"aio26","n":"Machine-Extractable Summary","c":"ON-PAGE","w":8,"wl":["AI_WEB"],"m":"3WEBS_METHOD","pt":true},{"id":"aio27","n":"Descriptive Heading Efficiency","c":"ON-PAGE","w":7,"wl":["AI_WEB"],"m":"3WEBS_METHOD","pt":true},{"id":"aio28","n":"User Intent Explicitness","c":"ON-PAGE","w":8,"wl":["AI_WEB"],"m":"3WEBS_METHOD","pt":true},{"id":"aio29","n":"Cross-Page Factual Consistency","c":"ON-PAGE","w":9,"wl":["AI_WEB"],"m":"3WEBS_METHOD","pt":true},{"id":"aio30","n":"Machine-Readable AI Metadata","c":"ON-SITE","w":8,"wl":["AI_WEB","MACHINE_WEB"],"m":"3WEBS_METHOD","pt":true},{"id":"aio31","n":"Machine Access Policy Declaration","c":"ON-SITE","w":7,"wl":["MACHINE_WEB"],"m":"3WEBS_METHOD","pt":true}],"SEO":[{"id":"seo1","n":"Title Element Quality","c":"ON-PAGE","w":10,"wl":["HUMAN_WEB"],"m":"ESTABLISHED_PRACTICE","pt":true},{"id":"seo2","n":"Meta Description Quality","c":"ON-PAGE","w":7,"wl":["HUMAN_WEB"],"m":"ESTABLISHED_PRACTICE","pt":true},{"id":"seo3","n":"Heading Hierarchy","c":"ON-PAGE","w":9,"wl":["HUMAN_WEB","AI_WEB"],"m":"ESTABLISHED_PRACTICE","pt":true},{"id":"seo4","n":"Primary Topic Relevance","c":"ON-PAGE","w":8,"wl":["HUMAN_WEB","AI_WEB"],"m":"ESTABLISHED_PRACTICE","pt":true},{"id":"seo5","n":"Semantic Term Coverage","c":"ON-PAGE","w":7,"wl":["HUMAN_WEB","AI_WEB"],"m":"3WEBS_METHOD","pt":true},{"id":"seo6","n":"URL Structure","c":"ON-SITE","w":7,"wl":["HUMAN_WEB"],"m":"ESTABLISHED_PRACTICE","pt":true},{"id":"seo7","n":"Image Alternative Text Coverage","c":"ON-PAGE","w":7,"wl":["HUMAN_WEB"],"m":"STANDARD","pt":true},{"id":"seo8","n":"Internal Link Architecture","c":"ON-SITE","w":9,"wl":["HUMAN_WEB","AI_WEB"],"m":"ESTABLISHED_PRACTICE","pt":true},{"id":"seo9","n":"XML Sitemap Validity and Coverage","c":"ON-SITE","w":9,"wl":["HUMAN_WEB","AI_WEB"],"m":"STANDARD","pt":true},{"id":"seo10","n":"Core Web Vitals Overall Evidence","c":"ON-SITE","w":10,"wl":["HUMAN_WEB"],"m":"PROVIDER_SPECIFIC","pt":true},{"id":"seo11","n":"Mobile Usability","c":"ON-SITE","w":10,"wl":["HUMAN_WEB"],"m":"ESTABLISHED_PRACTICE","pt":true},{"id":"seo12","n":"HTTPS Availability","c":"ON-SITE","w":10,"wl":["HUMAN_WEB","AI_WEB","MACHINE_WEB"],"m":"STANDARD","pt":true},{"id":"seo13","n":"Backlink Authority Evidence","c":"OFF-PAGE","w":9,"wl":["HUMAN_WEB","AI_WEB"],"m":"ESTABLISHED_PRACTICE","pt":true},{"id":"seo14","n":"Backlink Source Diversity","c":"OFF-PAGE","w":8,"wl":["HUMAN_WEB","AI_WEB"],"m":"ESTABLISHED_PRACTICE","pt":true},{"id":"seo15","n":"Referring Domain Evidence","c":"OFF-PAGE","w":8,"wl":["HUMAN_WEB","AI_WEB"],"m":"ESTABLISHED_PRACTICE","pt":true},{"id":"seo16","n":"Anchor Text Diversity","c":"OFF-PAGE","w":7,"wl":["HUMAN_WEB"],"m":"ESTABLISHED_PRACTICE","pt":true},{"id":"seo17","n":"Independent Brand Mention Evidence","c":"OFF-PAGE","w":8,"wl":["HUMAN_WEB","AI_WEB"],"m":"ESTABLISHED_PRACTICE","pt":true},{"id":"seo18","n":"Duplicate Content Risk","c":"ON-PAGE","w":8,"wl":["HUMAN_WEB","AI_WEB"],"m":"ESTABLISHED_PRACTICE","pt":true},{"id":"seo19","n":"Canonical Link Elements","c":"ON-SITE","w":9,"wl":["HUMAN_WEB","AI_WEB"],"m":"STANDARD","pt":true},{"id":"seo20","n":"Structured Data Validity","c":"ON-PAGE","w":9,"wl":["HUMAN_WEB","AI_WEB"],"m":"ESTABLISHED_PRACTICE","pt":true},{"id":"seo21","n":"Crawl Path Efficiency","c":"ON-SITE","w":7,"wl":["HUMAN_WEB","AI_WEB"],"m":"ESTABLISHED_PRACTICE","pt":true},{"id":"seo22","n":"Broken Internal Links","c":"ON-SITE","w":8,"wl":["HUMAN_WEB","AI_WEB"],"m":"ESTABLISHED_PRACTICE","pt":true},{"id":"seo23","n":"Redirect Chain Quality","c":"ON-SITE","w":7,"wl":["HUMAN_WEB","AI_WEB"],"m":"ESTABLISHED_PRACTICE","pt":true},{"id":"seo24","n":"Content Sufficiency for Page Intent","c":"ON-PAGE","w":7,"wl":["HUMAN_WEB","AI_WEB"],"m":"3WEBS_METHOD","pt":true},{"id":"seo25","n":"Outbound Source Quality","c":"ON-PAGE","w":7,"wl":["HUMAN_WEB","AI_WEB"],"m":"ESTABLISHED_PRACTICE","pt":true},{"id":"seo26","n":"Public Social Presence","c":"OFF-PAGE","w":5,"wl":["HUMAN_WEB","AI_WEB"],"m":"ESTABLISHED_PRACTICE","pt":true},{"id":"seo27","n":"Public Engagement Metrics Availability","c":"OFF-PAGE","w":3,"wl":["HUMAN_WEB"],"m":"3WEBS_METHOD","pt":false},{"id":"seo28","n":"Private Behavioral Analytics Availability","c":"OFF-PAGE","w":2,"wl":["HUMAN_WEB"],"m":"3WEBS_METHOD","pt":false},{"id":"seo29","n":"Organic Search CTR Evidence","c":"OFF-PAGE","w":3,"wl":["HUMAN_WEB"],"m":"PROVIDER_SPECIFIC","pt":false},{"id":"seo30","n":"Search Console Access Evidence","c":"OFF-PAGE","w":2,"wl":["HUMAN_WEB"],"m":"PROVIDER_SPECIFIC","pt":false},{"id":"seo31","n":"Private Search Index Coverage Evidence","c":"OFF-PAGE","w":3,"wl":["HUMAN_WEB"],"m":"PROVIDER_SPECIFIC","pt":false},{"id":"seo32","n":"Largest Contentful Paint","c":"ON-SITE","w":9,"wl":["HUMAN_WEB"],"m":"PROVIDER_SPECIFIC","pt":true},{"id":"seo33","n":"Cumulative Layout Shift","c":"ON-SITE","w":8,"wl":["HUMAN_WEB"],"m":"PROVIDER_SPECIFIC","pt":true},{"id":"seo34","n":"Interaction to Next Paint","c":"ON-SITE","w":8,"wl":["HUMAN_WEB"],"m":"PROVIDER_SPECIFIC","pt":true},{"id":"seo35","n":"HTTP to HTTPS Redirect","c":"ON-SITE","w":7,"wl":["HUMAN_WEB","AI_WEB","MACHINE_WEB"],"m":"STANDARD","pt":true},{"id":"seo36","n":"Hreflang Implementation Validity","c":"ON-SITE","w":6,"wl":["HUMAN_WEB","AI_WEB"],"m":"STANDARD","pt":true},{"id":"seo37","n":"Pagination Crawlability","c":"ON-SITE","w":5,"wl":["HUMAN_WEB","AI_WEB"],"m":"ESTABLISHED_PRACTICE","pt":true},{"id":"seo38","n":"Structured Data Warning and Error Severity","c":"ON-PAGE","w":8,"wl":["HUMAN_WEB","AI_WEB"],"m":"ESTABLISHED_PRACTICE","pt":true},{"id":"seo39","n":"Suspicious Backlink Risk","c":"OFF-PAGE","w":6,"wl":["HUMAN_WEB"],"m":"EXPERIMENTAL","pt":true},{"id":"seo40","n":"Domain History and Independent Authority Evidence","c":"OFF-PAGE","w":7,"wl":["HUMAN_WEB","AI_WEB"],"m":"ESTABLISHED_PRACTICE","pt":true},{"id":"seo41","n":"Content Modification Recency","c":"ON-PAGE","w":7,"wl":["HUMAN_WEB","AI_WEB"],"m":"ESTABLISHED_PRACTICE","pt":true},{"id":"seo42","n":"Document Structural Flow","c":"ON-PAGE","w":7,"wl":["HUMAN_WEB","AI_WEB"],"m":"3WEBS_METHOD","pt":true}],"AI_SIGNALS":[{"id":"ai1","n":"OpenAI Crawler Access Declaration","c":"ON-SITE","w":9,"wl":["AI_WEB"],"m":"PROVIDER_SPECIFIC","pt":true},{"id":"ai2","n":"Anthropic Crawler Access Declaration","c":"ON-SITE","w":9,"wl":["AI_WEB"],"m":"PROVIDER_SPECIFIC","pt":true},{"id":"ai3","n":"Google-Extended Policy Declaration","c":"ON-SITE","w":7,"wl":["AI_WEB"],"m":"PROVIDER_SPECIFIC","pt":true},{"id":"ai4","n":"Perplexity Crawler Access Declaration","c":"ON-SITE","w":8,"wl":["AI_WEB"],"m":"PROVIDER_SPECIFIC","pt":true},{"id":"ai5","n":"Other AI Crawler Access Coverage","c":"ON-SITE","w":6,"wl":["AI_WEB"],"m":"PROVIDER_SPECIFIC","pt":true},{"id":"ai6","n":"SHA-256 Integrity Manifest","c":"ON-SITE","w":8,"wl":["MACHINE_WEB"],"m":"3WEBS_METHOD","pt":true},{"id":"ai7","n":"Independent Timestamp or Signature Evidence","c":"OFF-SITE","w":8,"wl":["MACHINE_WEB"],"m":"ESTABLISHED_PRACTICE","pt":true},{"id":"ai8","n":"Machine-Readable Session and State Declaration","c":"ON-SITE","w":6,"wl":["MACHINE_WEB"],"m":"3WEBS_METHOD","pt":true},{"id":"ai9","n":"Canonical Alias and Entity Resolution Declaration","c":"ON-SITE","w":7,"wl":["AI_WEB","MACHINE_WEB"],"m":"3WEBS_METHOD","pt":true},{"id":"ai10","n":"Machine-Readable Usage Policy","c":"ON-SITE","w":7,"wl":["MACHINE_WEB"],"m":"3WEBS_METHOD","pt":true},{"id":"ai11","n":"Machine-Readable Action Contract","c":"ON-SITE","w":8,"wl":["MACHINE_WEB"],"m":"3WEBS_METHOD","pt":true},{"id":"ai12","n":"Grounding and Evidence Controls","c":"ON-SITE","w":8,"wl":["AI_WEB","MACHINE_WEB"],"m":"3WEBS_METHOD","pt":true},{"id":"ai13","n":"Entity Graph Completeness","c":"ON-SITE","w":8,"wl":["AI_WEB","MACHINE_WEB"],"m":"3WEBS_METHOD","pt":true},{"id":"ai14","n":"Machine-Readable Confidentiality Boundary","c":"ON-SITE","w":7,"wl":["MACHINE_WEB"],"m":"3WEBS_METHOD","pt":true},{"id":"ai15","n":"AI Training and Reuse Permission Declaration","c":"ON-SITE","w":7,"wl":["AI_WEB"],"m":"3WEBS_METHOD","pt":true},{"id":"ai16","n":"EU AI Act Transparency Declaration","c":"ON-SITE","w":7,"wl":["AI_WEB","MACHINE_WEB"],"m":"3WEBS_METHOD","pt":true},{"id":"ai17","n":"AI Governance Declaration","c":"ON-SITE","w":8,"wl":["AI_WEB","MACHINE_WEB"],"m":"3WEBS_METHOD","pt":true},{"id":"ai18","n":"Machine Access Allow-Lane Declaration","c":"ON-SITE","w":7,"wl":["MACHINE_WEB"],"m":"3WEBS_METHOD","pt":true},{"id":"ai32","n":"Claim-to-Evidence Traceability","c":"ON-SITE","w":10,"wl":["AI_WEB","MACHINE_WEB"],"m":"3WEBS_METHOD","pt":true}],"A2A":[{"id":"ai19","n":"Agent Card Discoverable","c":"ON-SITE","w":9,"wl":["MACHINE_WEB"],"m":"EMERGING","pt":true},{"id":"ai20","n":"Agent Card Structurally Valid","c":"ON-SITE","w":9,"wl":["MACHINE_WEB"],"m":"EMERGING","pt":true},{"id":"ai21","n":"Capabilities Explicitly Declared","c":"ON-SITE","w":8,"wl":["MACHINE_WEB"],"m":"EMERGING","pt":true},{"id":"ai22","n":"Capability Contract Valid","c":"ON-SITE","w":9,"wl":["MACHINE_WEB"],"m":"3WEBS_METHOD","pt":true},{"id":"ai23","n":"Declared Endpoint Reachable","c":"ON-SITE","w":10,"wl":["MACHINE_WEB"],"m":"3WEBS_METHOD","pt":true},{"id":"ai24","n":"Machine Protocol Response Valid","c":"ON-SITE","w":10,"wl":["MACHINE_WEB"],"m":"3WEBS_METHOD","pt":true},{"id":"ai25","n":"Capability Invocable Under Declared Contract","c":"ON-SITE","w":10,"wl":["MACHINE_WEB"],"m":"3WEBS_METHOD","pt":true},{"id":"ai26","n":"Capability Execution Verified","c":"OFF-SITE","w":10,"wl":["MACHINE_WEB"],"m":"3WEBS_METHOD","pt":true},{"id":"ai27","n":"Task Status Contract","c":"ON-SITE","w":8,"wl":["MACHINE_WEB"],"m":"EMERGING","pt":true},{"id":"ai28","n":"Human Approval Boundary Declaration","c":"ON-SITE","w":9,"wl":["MACHINE_WEB"],"m":"3WEBS_METHOD","pt":true},{"id":"ai29","n":"Artifact Exchange and Provenance Contract","c":"ON-SITE","w":8,"wl":["MACHINE_WEB"],"m":"3WEBS_METHOD","pt":true},{"id":"ai30","n":"Cancellation and Resume Contract","c":"ON-SITE","w":7,"wl":["MACHINE_WEB"],"m":"EMERGING","pt":true},{"id":"ai31","n":"Agent Activity Audit Trail","c":"ON-SITE","w":9,"wl":["MACHINE_WEB"],"m":"3WEBS_METHOD","pt":true}]};
 
@@ -2379,13 +2402,22 @@ function evaluate(ev, psi) {
     let weightedSum = 0, weightTotal = 0, count = 0;
     for (const sig of SIG[dim]) {
       const r = normalizeVerdict(evalSignal(sig, ev, psi));
-      signals[dim].push({ id: sig.id, n: sig.n, c: sig.c, w: sig.w, status: r.status, score: r.score ?? null, method: r.method });
+      /* 4 stari: masurat / neaplicabil / neconfirmat / nemasurat. Un semnal
+         neconfirmat NU are pondere zero: e masurat, dar exclus din scor pana la dovezi. */
+      let state = 'masurat', role = 'performanta';
+      if (ELIGIBILITY_IDS.has(sig.id)) role = 'eligibilitate';
+      if (r.status === 'na') state = /aplic|applicable|nu e cazul|not relevant/i.test(r.method || '') ? 'neaplicabil' : 'nemasurat';
+      else if (UNCONFIRMED_IDS.has(sig.id)) state = 'neconfirmat';
+      const entry = { id: sig.id, n: sig.n, c: sig.c, w: sig.w, status: r.status, score: r.score ?? null, method: r.method, state, role };
+      if (sig.id === 'geo1') { entry.exists = r.status === 'pass' || r.status === 'partial'; entry.influence = LLMS_INFLUENCE; }
+      signals[dim].push(entry);
       if (r.status !== 'na') {
-        /* llms.txt (geo1): verificat si afisat, dar 0 in scorul GEO — vezi LLMS_RULE */
-        const w = sig.id === 'geo1' ? 0 : (typeof sig.w === 'number' && sig.w > 0 ? sig.w : 1);
-        weightedSum += r.score * w;
-        weightTotal += w;
         count++; totalTested++;
+        if (state === 'masurat' && role === 'performanta') {
+          const w = typeof sig.w === 'number' && sig.w > 0 ? sig.w : 1;
+          weightedSum += r.score * w;
+          weightTotal += w;
+        }
       } else { totalNa++; }
     }
     scores[dim] = weightTotal ? Math.round(weightedSum / weightTotal) : null;
@@ -2449,11 +2481,11 @@ function evaluate(ev, psi) {
      fiecare — o dimensiune in care s-au putut testa multe semnale grele
      conteaza mai mult decat una cu doua semnale usoare. */
   let gSum = 0, gWeight = 0;
-  /* v3.7.0: acul alb = pregatirea (SEO, AEO, GEO, AIO). AI_SIGNALS devine lista de
-     verificare (eligibilitate), A2A are verdict separat — nu intra in global. */
+  /* Acul alb = pregatirea tehnica preliminara: SEO, AEO, GEO, AIO + cele 14 semnale de
+     performanta AI Signals. Cele 5 semnale de acces sunt in lista de verificare. */
   for (const dim of Object.keys(scores)) {
     if (scores[dim] === null) continue;
-    if (dim === 'AI_SIGNALS' || dim === 'A2A') continue;
+    if (dim === 'A2A') continue;   // v3.7.1: AI_SIGNALS (14 semnale de performanta) intra; A2A verdict separat
     gSum += scores[dim] * dimWeights[dim];
     gWeight += dimWeights[dim];
   }
@@ -2469,14 +2501,6 @@ function evaluate(ev, psi) {
      asta intreaba "ai declarat ce conteaza". */
   schema.checklist = checkSchema100(ev.ldNodes, ev.ldBlocks);
 
-  /* A2A include llms.txt (conteaza la agenti), ponderat cu greutatea registrului */
-  const g1 = signals.GEO.find(x => x.id === 'geo1');
-  if (g1 && g1.status !== 'na' && scores.A2A !== null && dimWeights.A2A) {
-    const w1 = (SIG.GEO.find(x => x.id === 'geo1') || {}).w || 8;
-    scores.A2A = Math.round((scores.A2A * dimWeights.A2A + g1.score * w1) / (dimWeights.A2A + w1));
-    if (dimensions.A2A) dimensions.A2A.score = scores.A2A;
-  }
-
   /* Lista de verificare (DA/NU) si continentele */
   const rb0 = ev.robotsBots || {};
   /* fara robots.txt: accesul e permis (RFC 9309) — pentru eligibilitate conteaza accesul, nu declaratia */
@@ -2488,7 +2512,8 @@ function evaluate(ev, psi) {
     bots: { Googlebot: !!rb.googlebot, 'OAI-SearchBot': !!rb.oaisearch, GPTBot: !!rb.gptbot,
             'Google-Extended': !!rb.googleExtended, PerplexityBot: !!rb.perplexitybot,
             Bingbot: !!rb.bingbot, ClaudeBot: !!rb.claudebot, CCBot: !!rb.ccbot },
-    aiSignalsScore: scores.AI_SIGNALS
+    eligibilitySignals: (signals.AI_SIGNALS || []).filter(x => x.role === 'eligibilitate').map(x => ({ id: x.id, n: x.n, status: x.status })),
+    aiSignalsPerformance: scores.AI_SIGNALS
   };
   const baseOk = checklist.indexable && checklist.noGlobalDisallow;
   const cont = (c) => {
@@ -2502,12 +2527,17 @@ function evaluate(ev, psi) {
     hs += hidden[k].score * c.share; hw += c.share;
   }
   const continents = {
+    weightsVersion: WEIGHTS_CURRENT,
     source: CONTINENTS.source, month: CONTINENTS.month,
+    population: WEIGHTS_ARCHIVE[WEIGHTS_CURRENT].population,
     visible, hidden, hiddenWeighted: hw ? Math.round(hs / hw) : null,
-    llms: LLMS_RULE, model: 'v1: scor continent = pregatire x eligibilitate'
+    googleVsAiWeight: 'nedeterminata — nu se combina intr-o singura cifra',
+    llms: { exists: !!(signals.GEO.find(x => x.id === 'geo1') || {}).exists, influence: LLMS_INFLUENCE },
+    model: 'v1: scor continent = pregatire tehnica x eligibilitate'
   };
+  const scoreLabel = 'scor tehnic preliminar (Trust & Authority neevaluat)';
 
-  return { scores, dimensions, categories, signals, schema, global, checklist, continents, tested: totalTested, na: totalNa,
+  return { scores, dimensions, categories, signals, schema, global, scoreLabel, checklist, continents, tested: totalTested, na: totalNa,
            totalSignals: totalTested + totalNa,
            confidence: globalCoverage >= 0.8 ? 'high' : globalCoverage >= 0.5 ? 'medium' : 'low',
            scoringMethod: 'weighted-by-signal-weight',
@@ -3851,6 +3881,9 @@ async function handleRequest(request, env, ctx, requestId) {
     }
 
     /* /signals → the catalogue, plain REST */
+    if (url.pathname === '/weights' && request.method === 'GET') {
+      return json({ current: WEIGHTS_CURRENT, archive: WEIGHTS_ARCHIVE, engineVersion: ENGINE_VERSION });
+    }
     if (url.pathname === '/signals' && request.method === 'GET') {
       const cat = {};
       for (const dim of Object.keys(SIG)) {
