@@ -863,6 +863,7 @@ async function gatherEvidenceCore(target, opts) {
    3) pentru ce ramane: motivul exact si ce trebuie conectat
    Regula: nicio valoare inventata. Ce nu se poate observa ramane N/A, cu motiv.
    ===================================================================== */
+let EXT_ENV = null; /* setat la fiecare cerere: pentru memoria rezultatelor externe (KV) */
 const EXT_UA = { 'User-Agent': '3webobs-audit/3.8 (+https://3webobs.com; contact@aiventure.ro)', 'Accept': 'application/json' };
 const SITE_PAGES_MAX = 8;
 
@@ -1027,8 +1028,23 @@ async function gatherExternal(target, ev, site) {
     }
     if (!cc.crawl) cc.crawl = cc.checked.join(', ');
   }
+  /* memoria rezultatelor externe: o sursa care a raspuns o data ramane valabila 7 zile;
+     o sursa care nu raspunde acum nu sterge ce s-a aflat inainte */
+  const KV = EXT_ENV && EXT_ENV.RATE_KV; const ck = 'ext:' + reg;
+  let prev = null; if (KV) { try { prev = JSON.parse(await KV.get(ck) || 'null'); } catch {} }
+  if (prev) {
+    if (!wikidata.ok && prev.wikidata && prev.wikidata.ok) wikidata = { ...prev.wikidata, cachedAt: prev.at };
+    if (!registered && prev.registered) registered = prev.registered;
+    if (!firstArchive && prev.firstArchive) firstArchive = prev.firstArchive;
+    if (!press.ok && prev.press && prev.press.ok) press = { ...prev.press, cachedAt: prev.at };
+    if (!cc.ok && prev.cc && prev.cc.ok) cc = { ...prev.cc, cachedAt: prev.at };
+  }
+  const archiveChecked = wb.ok || !!(prev && prev.archiveChecked);
+  if (KV && (wikidata.ok || press.ok || cc.ok || registered || firstArchive)) {
+    try { await KV.put(ck, JSON.stringify({ at: new Date().toISOString().slice(0, 10), wikidata, registered, firstArchive, press, cc, archiveChecked }), { expirationTtl: 7 * 86400 }); } catch {}
+  }
   const diag = { wd: wd.ok ? 'ok' : (wd.status + ' ' + (wd.error || '')), rdap: rdap.ok ? 'ok' : (rdap.status + ' ' + (rdap.error || '')), wb: wb.ok ? 'ok' : (wb.status + ' ' + (wb.error || '')), gdelt: gd.ok ? 'ok' : (gd.status + ' ' + (gd.error || '')), cc: ccinfo.ok ? 'ok' : (ccinfo.status + ' ' + (ccinfo.error || '')) };
-  return { host, reg, brand, wikidata, registered, firstArchive, press, verifiedPress: verified, declaredPress: decl.length, cc, diag };
+  return { host, reg, brand, wikidata, registered, firstArchive, archiveChecked, press, verifiedPress: verified, declaredPress: decl.length, cc, diag };
 }
 
 async function extFetchRetry(url, ms, asText = false, waitMs = 5000) {
@@ -1142,6 +1158,7 @@ function extendedEval(sig, ev, psi) {
     case 'seo40': {
       if (!X) return null;
       const d = X.registered || X.firstArchive;
+      if (!d && X.archiveChecked) return { status: 'fail', score: 10, method: 'nicio arhivare a site-ului in arhiva web publica (Web Archive), iar registrul domeniului nu publica data inregistrarii — nicio dovada publica de istoric' };
       if (!d) return { status: 'na', method: 'nici registrul domeniului (RDAP), nici arhiva web nu au raspuns la aceasta rulare' };
       const y = yearsSince(d);
       const extra = X.wikidata.items.length ? ' + entitate Wikidata' : '';
@@ -3030,6 +3047,7 @@ async function fetchSynthesis(report, env) {
    de email legat separat — pana atunci abonamentele cu notify=email raman
    inregistrate si rulate, dar notificarea e marcata notify_pending_provider). */
 async function runScheduledObservations(env) {
+  EXT_ENV = env;
   /* Returneaza un rezumat, ca apelantul (cron-tick) sa poata raporta ce s-a
      intamplat. Fara asta nu ai cum sa stii daca ceasul chiar a lucrat. */
   const summary = { subscriptions: 0, due: 0, observed: 0, notified: 0, unreachable: 0, errors: 0 };
@@ -3428,6 +3446,7 @@ async function appendSessionLog(env, entry) {
 }
 
 async function handleRequest(request, env, ctx, requestId) {
+  EXT_ENV = env;
   {
     const url = new URL(request.url);
     if (request.method === 'OPTIONS') return new Response(null, { headers: CORS });
