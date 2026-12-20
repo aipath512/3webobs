@@ -22,8 +22,8 @@ function json(obj, status = 200, extraHeaders = {}) {
 /* ---------- catalogul celor 167 de semnale (id, nume, categorie, greutate) ---------- */
 /* versiune de motor si de registru — apar in fiecare raport, ca doua rapoarte
    sa poata fi comparate fara sa ghicesti ce deploy le-a produs. */
-const ENGINE_VERSION = '3.7.1';
-const RULESET_VERSION = '2026-12-20';
+const ENGINE_VERSION = '3.8.0';
+const RULESET_VERSION = '2026-12-21';
 
 /* ---------- Harta continentelor (v3.7.0, 20 dec 2026) ----------
    Fata vizibila a lunii = Google (reguli publicate). Fata nevazuta = asistentii AI,
@@ -599,7 +599,7 @@ function parseRobots(text) {
   return out;
 }
 
-async function gatherEvidence(target, opts) {
+async function gatherEvidenceCore(target, opts) {
   const origin = target.origin;
   const [main, robots, sitemap, llms, aitxt] = await Promise.all([
     safeFetch(target.href),
@@ -851,8 +851,326 @@ async function gatherEvidence(target, opts) {
     })(),
     redirects: main.redirected || false,
     finalUrl: main.finalUrl || target.href,
+    mainHtml: html,
   };
 }
+/* =====================================================================
+   v3.8.0 — EXTINDEREA: semnalele care pana acum ramaneau „N/A”
+   1) citirea mai multor pagini (sitemap + linkuri interne), nu doar homepage
+   2) surse publice gratuite: Wikidata/Wikipedia, vechimea domeniului (RDAP +
+      Web Archive), mentiuni in presa (GDELT + subjectOf verificat),
+      Common Crawl (prezenta in corpusurile publice), Core Web Vitals reale (CrUX)
+   3) pentru ce ramane: motivul exact si ce trebuie conectat
+   Regula: nicio valoare inventata. Ce nu se poate observa ramane N/A, cu motiv.
+   ===================================================================== */
+const EXT_UA = { 'User-Agent': '3webobs-audit/3.8 (+https://3webobs.com; contact@aiventure.ro)', 'Accept': 'application/json' };
+const SITE_PAGES_MAX = 8;
+
+async function extFetch(url, ms = 8000, asText = false) {
+  const ctrl = new AbortController(); const t = setTimeout(() => ctrl.abort(), ms);
+  try {
+    const r = await fetch(url, { headers: EXT_UA, signal: ctrl.signal, redirect: 'follow' });
+    if (!r.ok) return { ok: false, status: r.status };
+    const body = asText ? await r.text() : await r.json().catch(() => null);
+    return { ok: body !== null, status: r.status, body };
+  } catch (e) { return { ok: false, status: 0, error: String(e && e.message || e) }; }
+  finally { clearTimeout(t); }
+}
+
+function registrableDomain(host) {
+  const h = host.replace(/^www\./, '').toLowerCase();
+  const p = h.split('.');
+  const two = ['co.uk','com.ro','org.ro','com.au','co.nz','com.br','co.za','co.jp','com.tr','com.mx'];
+  if (p.length > 2 && two.includes(p.slice(-2).join('.'))) return p.slice(-3).join('.');
+  return p.slice(-2).join('.');
+}
+
+function pageFacts(html, url) {
+  const ld = extractJsonLd(html);
+  const txt = html.replace(/<script[\s\S]*?<\/script>/gi, '').replace(/<style[\s\S]*?<\/style>/gi, '');
+  const plain = txt.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+  let path = '/'; try { path = new URL(url).pathname; } catch {}
+  const org = ld.nodes.find(n => /Organization|Corporation|LocalBusiness|ProfessionalService|Store/.test([].concat(n['@type'] || []).join(' ')));
+  const tels = [...new Set([...html.matchAll(/href=["']tel:([^"']+)["']/gi)].map(m => m[1].replace(/[^\d+]/g, '').replace(/^00/, '+')))];
+  const mails = [...new Set([...html.matchAll(/href=["']mailto:([^"'?]+)/gi)].map(m => m[1].toLowerCase()))];
+  return {
+    url, path, depth: path.split('/').filter(Boolean).length,
+    types: [...ld.types],
+    breadcrumbSchema: ld.types.has('BreadcrumbList'),
+    breadcrumbNav: /aria-label=["'][^"']*breadcrumb|class=["'][^"']*breadcrumb/i.test(txt),
+    pagination: /<link[^>]+rel=["'](next|prev)["']/i.test(html) || /href=["'][^"']*([?&](page|p|pagina)=2\b|\/page\/2\/?["'])/i.test(html),
+    crawlablePage2: /<a\b[^>]+href=["'][^"']*([?&](page|p|pagina)=2\b|\/page\/2\/?)["']/i.test(html),
+    applicable: {
+      Product: /add to cart|adaug[aă] [iî]n co[sș]|buy now|cump[aă]r[aă] acum|in stock|[iî]n stoc|SKU|co[sș]ul de cump[aă]r[aă]turi/i.test(plain),
+      Event: /<time[\s>]/i.test(txt) && /venue|register now|[iî]nscrie-te|agenda|conference|conferin[tț][aă]|webinar|workshop/i.test(plain),
+      VideoObject: /<video[\s>]|youtube\.com\/embed|player\.vimeo\.com|<iframe[^>]+(youtube|vimeo)/i.test(txt),
+      AggregateRating: /itemprop=["']review|class=["'][^"']*\breview\b|\u2605{3,}|\b\d+\s+(customer\s+)?(reviews?|recenzii)\b|rated\s+\d(\.\d)?\s*(out of|\/)\s*5/i.test(txt),
+      ClaimReview: /fact[- ]check|we rated this|verdict:|debunk|demontat/i.test(plain),
+      LocalBusiness: /opening hours|program(ul)? de lucru|orar|walk[- ]?in|visit (us|our)|ne g[aă]si[tț]i la|directions to/i.test(plain),
+      HowTo: /\bstep\s*\d|\bpasul\s*\d/i.test(plain)
+    },
+    orgName: org && typeof org.name === 'string' ? org.name.trim() : null,
+    orgTel: org && org.telephone ? String(org.telephone).replace(/[^\d+]/g, '') : null,
+    orgEmail: org && org.email ? String(org.email).toLowerCase().replace(/^mailto:/, '') : null,
+    tels, mails,
+    gbpLinks: [...new Set([...html.matchAll(/https?:\/\/(?:www\.)?(?:google\.[a-z.]+\/maps[^"'\s<]*|maps\.google\.[a-z.]+[^"'\s<]*|g\.page\/[^"'\s<]+|maps\.app\.goo\.gl\/[^"'\s<]+|goo\.gl\/maps\/[^"'\s<]+|business\.google\.com[^"'\s<]*|g\.co\/kgs\/[^"'\s<]+|share\.google\/[^"'\s<]+)/gi)].map(m => m[0]))],
+    hasAddress: !!(org && org.address) || /<address[\s>]/i.test(txt),
+    subjectOf: (() => {
+      const out = [];
+      for (const n of ld.nodes) for (const s of [].concat(n.subjectOf || [])) if (s && typeof s === 'object' && typeof s.url === 'string') out.push({ url: s.url, headline: s.headline || '', publisher: (s.publisher && s.publisher.name) || '' });
+      return out;
+    })()
+  };
+}
+
+function pickSitePages(target, ev) {
+  const origin = target.origin;
+  const home = target.href.replace(/[#?].*$/, '');
+  const locs = [...(ev.sitemapText || '').matchAll(/<loc>\s*([^<\s]+)\s*<\/loc>/gi)].map(m => m[1]);
+  const hrefs = [...(ev.mainHtml || '').matchAll(/<a\b[^>]+href=["']([^"'#]+)["']/gi)]
+    .map(m => { try { return new URL(m[1], target.href).href.replace(/[#].*$/, ''); } catch { return null; } });
+  const all = [...new Set([...locs, ...hrefs].filter(u => u && u.startsWith(origin)
+    && u !== home && u !== origin + '/' && !/\.(pdf|jpe?g|png|gif|webp|svg|xml|json|txt|zip|mp4|css|js)(\?|$)/i.test(u)))];
+  const PRI = /produs|product|shop|magazin|categor|blog|artic|news|stiri|servic|pret|price|contact|despre|about|event|eveniment|faq|intreb|page\/2|[?&]page=2/i;
+  all.sort((a, b) => (PRI.test(b) ? 1 : 0) - (PRI.test(a) ? 1 : 0));
+  const bySeg = new Map();
+  for (const u of all) { let s = ''; try { s = new URL(u).pathname.split('/').filter(Boolean)[0] || ''; } catch {} if (!bySeg.has(s)) bySeg.set(s, u); }
+  const picked = [...bySeg.values()];
+  for (const u of all) { if (picked.length >= SITE_PAGES_MAX) break; if (!picked.includes(u)) picked.push(u); }
+  return { candidates: all.length, urls: picked.slice(0, SITE_PAGES_MAX), sitemapIndex: /<sitemapindex/i.test(ev.sitemapText || ''), childSitemap: locs.find(u => /\.xml(\?|$)/i.test(u)) || null };
+}
+
+async function gatherSite(target, ev) {
+  let pick = pickSitePages(target, ev);
+  if (pick.urls.length < 3 && pick.sitemapIndex && pick.childSitemap) {
+    const c = await safeFetch(pick.childSitemap);
+    if (c.ok && c.text) pick = pickSitePages(target, { ...ev, sitemapText: c.text });
+  }
+  const pages = [pageFacts(ev.mainHtml || '', target.href)];
+  const got = await Promise.all(pick.urls.map(async u => {
+    try { const r = await safeFetch(u); return r.ok && r.text && /<html|<body|<head/i.test(r.text) ? pageFacts(r.text, u) : null; } catch { return null; }
+  }));
+  for (const g of got) if (g) pages.push(g);
+  return { pages, checked: pages.length, candidates: pick.candidates };
+}
+
+async function gatherExternal(target, ev, site) {
+  const host = target.hostname.replace(/^www\./, '').toLowerCase();
+  const reg = registrableDomain(host);
+  const home = site.pages[0] || {};
+  const brand = (home.orgName || '').replace(/\s+(S\.?R\.?L\.?|S\.?A\.?|SRL|SA|LLC|Ltd\.?|Inc\.?|GmbH|SAS)$/i, '').trim();
+  const variants = [`https://${host}`, `https://${host}/`, `https://www.${host}`, `https://www.${host}/`, `http://${host}`, `http://${host}/`, `http://www.${host}/`];
+  const sparql = 'SELECT ?item ?sl WHERE { VALUES ?u { ' + variants.map(v => '<' + v + '>').join(' ') + ' } ?item wdt:P856 ?u . OPTIONAL { ?item wikibase:sitelinks ?sl } } LIMIT 5';
+  const tld = reg.split('.').pop();
+  const fips = { ro: 'RO', fr: 'FR', de: 'GM', it: 'IT', es: 'SP', uk: 'UK', md: 'MD', be: 'BE', nl: 'NL', pl: 'PL' }[tld];
+  const gq = brand && brand.length >= 4
+    ? `("${host}" OR "${brand}")` + (fips ? ` sourcecountry:${fips}` : '')
+    : `"${host}"`;
+  const [wd, rdap, wb, gd, ccinfo] = await Promise.all([
+    extFetch('https://query.wikidata.org/sparql?format=json&query=' + encodeURIComponent(sparql), 9000),
+    extFetch('https://rdap.org/domain/' + reg, 7000),
+    extFetch('https://web.archive.org/cdx/search/cdx?url=' + reg + '&limit=1&output=json&fl=timestamp', 9000),
+    extFetch('https://api.gdeltproject.org/api/v2/doc/doc?mode=artlist&format=json&maxrecords=75&timespan=3m&query=' + encodeURIComponent(gq), 9000),
+    extFetch('https://index.commoncrawl.org/collinfo.json', 6000)
+  ]);
+  /* Wikidata */
+  let wikidata = { ok: wd.ok, items: [], wikipedia: 0 };
+  if (wd.ok && wd.body && wd.body.results) {
+    const rows = wd.body.results.bindings || [];
+    wikidata.items = [...new Set(rows.map(r => r.item.value.split('/').pop()))];
+    wikidata.sitelinks = rows.reduce((m, r) => Math.max(m, r.sl ? Number(r.sl.value) : 0), 0);
+    if (wikidata.items.length) {
+      const e = await extFetch('https://www.wikidata.org/w/api.php?action=wbgetentities&props=sitelinks&format=json&ids=' + wikidata.items.slice(0, 3).join('|'), 7000);
+      if (e.ok && e.body && e.body.entities) for (const ent of Object.values(e.body.entities)) {
+        wikidata.wikipedia += Object.keys(ent.sitelinks || {}).filter(k => /wiki$/.test(k) && !/^(commons|wikidata|species|meta|mediawiki)wiki$/.test(k)).length;
+      }
+    }
+  }
+  /* vechimea domeniului */
+  let registered = null;
+  if (rdap.ok && rdap.body && Array.isArray(rdap.body.events)) {
+    const ev1 = rdap.body.events.find(x => /registration/i.test(x.eventAction || ''));
+    if (ev1 && ev1.eventDate) registered = ev1.eventDate.slice(0, 10);
+  }
+  let firstArchive = null;
+  if (wb.ok && Array.isArray(wb.body) && wb.body[1] && wb.body[1][0]) { const t = wb.body[1][0]; firstArchive = `${t.slice(0, 4)}-${t.slice(4, 6)}-${t.slice(6, 8)}`; }
+  /* presa (GDELT, ultimele 3 luni) */
+  let press = { ok: gd.ok, query: gq, domains: [], titles: [] };
+  if (gd.ok && gd.body && Array.isArray(gd.body.articles)) {
+    const ds = new Map();
+    for (const a of gd.body.articles) { const d = (a.domain || '').replace(/^www\./, ''); if (!d || d.endsWith(reg)) continue; if (!ds.has(d)) ds.set(d, a.title || ''); }
+    press.domains = [...ds.keys()]; press.titles = [...ds.values()].slice(0, 3);
+  }
+  /* subjectOf declarat pe site: verificam ca articolul exista si numeste firma/domeniul */
+  const decl = [];
+  for (const p of site.pages) for (const s of p.subjectOf) if (!decl.find(x => x.url === s.url)) decl.push(s);
+  const verified = [];
+  await Promise.all(decl.slice(0, 5).map(async s => {
+    try {
+      const r = await safeFetch(s.url);
+      const t = (r.text || '').toLowerCase();
+      const ok = r.ok && (t.includes(reg) || (brand && t.includes(brand.toLowerCase())));
+      let d = ''; try { d = new URL(s.url).hostname.replace(/^www\./, ''); } catch {}
+      if (ok && d && !d.endsWith(reg)) verified.push({ url: s.url, domain: d, publisher: s.publisher });
+    } catch {}
+  }));
+  /* Common Crawl: paginile site-ului sunt in corpusul public folosit de multe modele */
+  let cc = { ok: false, pages: 0, crawl: null, checked: [] };
+  if (ccinfo.ok && Array.isArray(ccinfo.body) && ccinfo.body[0]) {
+    for (const col of ccinfo.body.slice(0, 3)) {
+      const q = await extFetch(col['cdx-api'] + '?url=' + encodeURIComponent(reg) + '&matchType=domain&output=json&limit=20', 10000, true);
+      cc.checked.push(col.id);
+      if (q.ok && typeof q.body === 'string') {
+        cc.ok = true; const n = q.body.split('\n').filter(l => l.trim().startsWith('{')).length;
+        if (n > 0) { cc.pages = n; cc.crawl = col.id; break; }
+      } else if (q.status === 404) { cc.ok = true; }
+    }
+    if (!cc.crawl) cc.crawl = cc.checked.join(', ');
+  }
+  return { host, reg, brand, wikidata, registered, firstArchive, press, verifiedPress: verified, declaredPress: decl.length, cc };
+}
+
+const yearsSince = d => d ? (Date.now() - Date.parse(d)) / (365.25 * 864e5) : null;
+
+/* evaluarea extinsa — intoarce null daca semnalul nu e tratat aici */
+function extendedEval(sig, ev, psi) {
+  const S = ev.site, X = ev.ext, id = sig.id;
+  const P = S ? S.pages : [];
+  const N = P.length;
+  const inner = P.filter(p => p.depth >= 1);
+  const ON = `verificat pe ${N} ${N === 1 ? 'pagina' : 'pagini'}`;
+  const schemaAcross = (type, aliases = []) => {
+    if (!S) return null;
+    const has = p => p.types.some(t => t === type || aliases.includes(t));
+    const appl = P.filter(p => p.applicable[type] || has(p));
+    if (!appl.length) return { status: 'na', method: `nu se aplica: niciuna din cele ${N} pagini verificate nu are continut de tip ${type}` };
+    const ok = appl.filter(has).length;
+    const sc = Math.round(100 * ok / appl.length);
+    return { status: sc >= 85 ? 'pass' : sc >= 25 ? 'partial' : 'fail', score: sc, method: `${ok} din ${appl.length} pagini cu continut ${type} au schema ${type} (${ON})` };
+  };
+  switch (id) {
+    case 'aeo2': return schemaAcross('HowTo');
+    case 'aeo28': return schemaAcross('ClaimReview');
+    case 'aeo29': return schemaAcross('Event', ['BusinessEvent', 'EducationEvent', 'SocialEvent']);
+    case 'aeo30': return schemaAcross('Product', ['ProductGroup', 'Offer']);
+    case 'aeo31': return schemaAcross('LocalBusiness', ['ProfessionalService', 'Store', 'Restaurant', 'AccountingService', 'LegalService', 'HomeAndConstructionBusiness']);
+    case 'aeo32': return schemaAcross('AggregateRating', ['Review']);
+    case 'aeo33': return schemaAcross('VideoObject');
+    case 'aeo7': {
+      if (!S) return null;
+      if (!inner.length) return { status: 'na', method: `nu se aplica: site fara pagini interioare gasite (${ON})` };
+      const ok = inner.filter(p => p.breadcrumbSchema).length, sc = Math.round(100 * ok / inner.length);
+      return { status: sc >= 85 ? 'pass' : sc >= 25 ? 'partial' : 'fail', score: sc, method: `${ok} din ${inner.length} pagini interioare au schema BreadcrumbList` };
+    }
+    case 'aeo12': case 'seo6': {
+      if (!S) return null;
+      if (!inner.length) return { status: 'na', method: `nu se aplica: nicio pagina interioara gasita (${ON})` };
+      const good = inner.filter(p => { const segs = p.path.split('/').filter(Boolean); return segs.length <= 5 && segs.every(s => /^[a-z0-9]+(?:-[a-z0-9]+)*(\.html?)?$/.test(s) && !/^\d{4,}$/.test(s)) && !/[?=&]/.test(p.url); }).length;
+      const sc = Math.round(100 * good / inner.length);
+      return { status: sc >= 85 ? 'pass' : sc >= 25 ? 'partial' : 'fail', score: sc, method: `${good} din ${inner.length} adrese interioare sunt lizibile (litere mici, cratime, fara parametri sau ID-uri)` };
+    }
+    case 'seo37': {
+      if (!S) return null;
+      const pg = P.filter(p => p.pagination);
+      if (!pg.length) return { status: 'na', method: `nu se aplica: nicio lista paginata gasita (${ON})` };
+      const ok = pg.filter(p => p.crawlablePage2).length, sc = Math.round(100 * ok / pg.length);
+      return { status: sc >= 85 ? 'pass' : sc >= 25 ? 'partial' : 'fail', score: sc, method: `${ok} din ${pg.length} liste paginate au linkuri <a href> catre pagina urmatoare` };
+    }
+    case 'aio29': {
+      if (!S) return null;
+      if (N < 2) return { status: 'na', method: 'nu se aplica: o singura pagina accesibila — nu exista termen de comparatie' };
+      const vals = k => [...new Set(P.map(p => p[k]).filter(Boolean))];
+      const names = vals('orgName'), tels = vals('orgTel'), mails = vals('orgEmail');
+      const conflicts = [names.length > 1 ? `nume: ${names.join(' / ')}` : '', tels.length > 1 ? `telefon: ${tels.join(' / ')}` : '', mails.length > 1 ? `e-mail: ${mails.join(' / ')}` : ''].filter(Boolean);
+      const facts = names.length + tels.length + mails.length;
+      if (!facts) return { status: 'partial', score: 40, method: `${ON}: nicio pagina nu declara in schema numele, telefonul sau e-mailul firmei — nimic de comparat` };
+      return conflicts.length
+        ? { status: conflicts.length > 1 ? 'fail' : 'partial', score: conflicts.length > 1 ? 15 : 55, method: `date diferite intre pagini (${conflicts.join('; ')}) — ${ON}` }
+        : { status: 'pass', score: 95, method: `numele, telefonul si e-mailul declarate sunt identice pe toate paginile (${ON})` };
+    }
+    case 'seo10': {
+      if (!psi) return { status: 'na', method: 'masurarea vitezei (Google PageSpeed) nu a raspuns la aceasta rulare — se reia la urmatoarea' };
+      if (psi.field && psi.field.overall) {
+        const o = psi.field.overall, s = o === 'FAST' ? 'pass' : o === 'AVERAGE' ? 'partial' : 'fail';
+        return { status: s, score: s === 'pass' ? 95 : s === 'partial' ? 55 : 15, method: `date reale de la utilizatori Chrome (28 de zile): ${o === 'FAST' ? 'rapid' : o === 'AVERAGE' ? 'mediu' : 'lent'}${psi.field.lcp ? `, LCP ${psi.field.lcp} ms` : ''}${psi.field.inp ? `, INP ${psi.field.inp} ms` : ''}${psi.field.cls !== null && psi.field.cls !== undefined ? `, CLS ${psi.field.cls}` : ''}` };
+      }
+      const parts = [psi.lcp !== null ? (psi.lcp <= 2500 ? 2 : psi.lcp <= 4000 ? 1 : 0) : null, psi.cls !== null ? (psi.cls <= 0.1 ? 2 : psi.cls <= 0.25 ? 1 : 0) : null, psi.inp !== null ? (psi.inp <= 200 ? 2 : psi.inp <= 600 ? 1 : 0) : null].filter(x => x !== null);
+      if (!parts.length) return { status: 'na', method: 'PageSpeed nu a returnat valori Core Web Vitals' };
+      const sc = Math.round(100 * parts.reduce((a, b) => a + b, 0) / (2 * parts.length));
+      return { status: sc >= 85 ? 'pass' : sc >= 25 ? 'partial' : 'fail', score: sc, method: `masurare de laborator (site prea mic pentru date reale Chrome): LCP ${psi.lcp !== null ? Math.round(psi.lcp) + ' ms' : '—'}, CLS ${psi.cls !== null ? psi.cls.toFixed(3) : '—'}, ${psi.inpIsProxy ? 'TBT' : 'INP'} ${psi.inp !== null ? Math.round(psi.inp) + ' ms' : '—'}` };
+    }
+    case 'geo7': {
+      if (!X) return null;
+      if (!X.wikidata.ok) return { status: 'na', method: 'Wikidata nu a raspuns la aceasta rulare — se reia la urmatoarea' };
+      return X.wikidata.items.length
+        ? { status: 'pass', score: 95, method: `entitate Wikidata ${X.wikidata.items.join(', ')} cu site-ul oficial ${X.host}` }
+        : { status: 'fail', score: 0, method: `nicio entitate Wikidata nu declara ${X.host} ca site oficial (P856)` };
+    }
+    case 'aeo10': {
+      if (!X) return null;
+      if (!X.wikidata.ok) return { status: 'na', method: 'Wikidata nu a raspuns la aceasta rulare — se reia la urmatoarea' };
+      if (X.wikidata.wikipedia > 0) return { status: 'pass', score: 95, method: `entitate ${X.wikidata.items[0]} cu ${X.wikidata.wikipedia} articol(e) Wikipedia — sursa principala a panourilor de cunostinte` };
+      if (X.wikidata.items.length) return { status: 'partial', score: 55, method: `entitate Wikidata ${X.wikidata.items[0]}, fara articol Wikipedia` };
+      return { status: 'fail', score: 0, method: 'nici Wikidata, nici Wikipedia — sursele publice ale panourilor de cunostinte nu cunosc firma' };
+    }
+    case 'geo14': case 'seo17': {
+      if (!X) return null;
+      const vd = X.verifiedPress.map(v => v.domain);
+      const gd = X.press.ok ? X.press.domains : [];
+      const all = [...new Set([...vd, ...gd])];
+      if (!X.press.ok && !vd.length) return { status: 'na', method: 'indexul de presa (GDELT) nu a raspuns la aceasta rulare — se reia la urmatoarea' };
+      const n = all.length, sc = n >= 5 ? 95 : n >= 3 ? 85 : n === 2 ? 60 : n === 1 ? 35 : 0;
+      const what = id === 'geo14' ? 'surse editoriale independente' : 'domenii independente care mentioneaza marca';
+      return { status: sc >= 85 ? 'pass' : sc >= 25 ? 'partial' : 'fail', score: sc, method: `${n} ${what} (${vd.length} articole declarate pe site si verificate; ${gd.length} in presa indexata, ultimele 3 luni)${all.length ? ': ' + all.slice(0, 4).join(', ') : ''}` };
+    }
+    case 'geo20': {
+      if (!S) return null;
+      const links = [...new Set(P.flatMap(p => p.gbpLinks).concat((ev.ldSameAs || []).filter(u => /google\.[a-z.]+\/maps|g\.page|maps\.app\.goo\.gl|business\.google|g\.co\/kgs|share\.google/i.test(u))))];
+      const physical = P.some(p => p.hasAddress);
+      if (!physical && !links.length) return { status: 'na', method: `nu se aplica: nicio adresa fizica declarata (${ON}) — firma pare exclusiv online` };
+      return links.length
+        ? { status: 'pass', score: 90, method: `link catre fisa Google gasit pe site (${links[0].slice(0, 60)}) — continutul fisei se verifica doar cu acces la Google` }
+        : { status: 'fail', score: 10, method: 'adresa fizica declarata, dar niciun link catre fisa Google a firmei pe site sau in sameAs' };
+    }
+    case 'seo40': {
+      if (!X) return null;
+      const d = X.registered || X.firstArchive;
+      if (!d) return { status: 'na', method: 'nici registrul domeniului (RDAP), nici arhiva web nu au raspuns la aceasta rulare' };
+      const y = yearsSince(d);
+      const extra = X.wikidata.items.length ? ' + entitate Wikidata' : '';
+      const sc = Math.min(100, Math.round((y >= 10 ? 90 : y >= 5 ? 80 : y >= 2 ? 55 : y >= 1 ? 35 : 15) + (X.wikidata.items.length ? 10 : 0)));
+      return { status: sc >= 85 ? 'pass' : sc >= 25 ? 'partial' : 'fail', score: sc, method: `${X.registered ? 'domeniu inregistrat' : 'prima arhivare web'} ${d} (${y.toFixed(1)} ani)${X.firstArchive && X.registered ? `, prima arhivare ${X.firstArchive}` : ''}${extra}` };
+    }
+    case 'aio14': {
+      if (!X) return null;
+      if (!X.cc.ok) return { status: 'na', method: 'indexul Common Crawl nu a raspuns la aceasta rulare — se reia la urmatoarea' };
+      return X.cc.pages > 0
+        ? { status: X.cc.pages >= 10 ? 'pass' : 'partial', score: X.cc.pages >= 10 ? 90 : 60, method: `${X.cc.pages >= 20 ? '20+' : X.cc.pages} pagini ale site-ului in corpusul public Common Crawl (${X.cc.crawl}), folosit la antrenarea si cautarea multor modele AI` }
+        : { status: 'fail', score: 0, method: `nicio pagina a site-ului in ultimele 3 corpusuri publice Common Crawl (${X.cc.crawl})` };
+    }
+    /* ce nu se poate observa public — motivul exact si ce trebuie conectat */
+    case 'aeo13': return { status: 'na', method: 'sursa platita: intrebarile „People also ask” se citesc doar printr-un serviciu de rezultate Google (cheie API) — de conectat' };
+    case 'aio10': return { status: 'na', method: 'sursa platita: se masoara intreband Perplexity prin API (Partea 3 — intrebarile clientului)' };
+    case 'aio11': return { status: 'na', method: 'sursa platita: se masoara intreband ChatGPT prin API (Partea 3 — intrebarile clientului)' };
+    case 'aio12': return { status: 'na', method: 'sursa platita: se masoara intreband Gemini prin API (Partea 3 — intrebarile clientului)' };
+    case 'aio13': return { status: 'na', method: 'sursa platita: se masoara intreband Claude prin API (Partea 3 — intrebarile clientului)' };
+    case 'seo13': case 'seo14': case 'seo15': case 'seo39': return { status: 'na', method: 'sursa platita: backlinkurile se citesc dintr-un index de linkuri (cheie API) — de conectat' };
+    case 'seo27': case 'seo28': case 'seo29': case 'seo30': case 'seo31': return { status: 'na', method: 'date private ale proprietarului: se masoara doar daca proprietarul conecteaza datele oficiale Google si Microsoft' };
+  }
+  return null;
+}
+
+/* invelisul: aceeasi semnatura ca inainte, plus paginile si sursele externe */
+async function gatherEvidence(target, opts) {
+  const ev = await gatherEvidenceCore(target, opts);
+  if (!ev.mainOk) return ev;
+  try {
+    ev.site = await gatherSite(target, ev);
+    ev.ext = await gatherExternal(target, ev, ev.site);
+  } catch (e) { ev.extError = String(e && e.message || e); }
+  return ev;
+}
+
 
 
 /* ---------- PageSpeed Insights — sursa gratuita, fara cheie obligatorie ----------
@@ -881,6 +1199,7 @@ async function fetchPageSpeed(url, env) {
       perf: j.lighthouseResult.categories && j.lighthouseResult.categories.performance
             ? Math.round(j.lighthouseResult.categories.performance.score * 100) : null,
       viewportOk: audits['viewport'] ? audits['viewport'].score === 1 : null,
+      field: (() => { const le = j.loadingExperience || {}; const m = le.metrics || {}; const p = k => m[k] && typeof m[k].percentile === 'number' ? m[k].percentile : null; if (!le.overall_category || le.origin_fallback === undefined && !Object.keys(m).length) return null; return { overall: le.overall_category || null, lcp: p('LARGEST_CONTENTFUL_PAINT_MS'), inp: p('INTERACTION_TO_NEXT_PAINT'), cls: p('CUMULATIVE_LAYOUT_SHIFT_SCORE') !== null ? p('CUMULATIVE_LAYOUT_SHIFT_SCORE') / 100 : null }; })(),
       source: 'PageSpeed Insights (Lighthouse, mobile)'
     };
   } catch { return null; }
@@ -927,6 +1246,7 @@ const SCHEMA_KEYWORDS = [
 ];
 
 function evalSignal(sig, ev, psi) {
+  { const xr = extendedEval(sig, ev, psi || (ev && ev.psi) || null); if (xr) return xr; }
   if (externalOnly(sig.n)) return { status: 'na', method: 'observatie externa — niciun test public disponibil dintr-un scan de pagina' };
   let n = sig.n;
   /* v3.1 names normalized to existing evidence rules where semantics are equivalent */
@@ -2409,6 +2729,7 @@ function evaluate(ev, psi) {
       if (r.status === 'na') state = /aplic|applicable|nu e cazul|not relevant/i.test(r.method || '') ? 'neaplicabil' : 'nemasurat';
       else if (UNCONFIRMED_IDS.has(sig.id)) state = 'neconfirmat';
       const entry = { id: sig.id, n: sig.n, c: sig.c, w: sig.w, status: r.status, score: r.score ?? null, method: r.method, state, role };
+      if (r.status === 'na') entry.need = /^date private/i.test(r.method || '') ? 'owner_data' : /^sursa platita/i.test(r.method || '') ? 'paid_source' : /invocar|invocarea/i.test(r.method || '') ? 'owner_consent' : state === 'neaplicabil' ? 'not_applicable' : 'retry';
       if (sig.id === 'geo1') { entry.exists = r.status === 'pass' || r.status === 'partial'; entry.influence = LLMS_INFLUENCE; }
       signals[dim].push(entry);
       if (r.status !== 'na') {
@@ -3170,16 +3491,19 @@ async function handleRequest(request, env, ctx, requestId) {
          drept netestata, desi ea functioneaza. */
       const selfHost = url.hostname.replace(/^www\./, '');
       const isSelfAudit = target.hostname.replace(/^www\./, '') === selfHost;
+      const psiP = body.pagespeed === false ? Promise.resolve(null) : fetchPageSpeed(target.href, env).catch(() => null);
       const ev = await gatherEvidence(target, {
         invokeDeclaredCapability: body.invokeDeclaredCapability === true || isSelfAudit
       });
       if (!ev.mainOk) return json({ error: 'unreachable', detail: `nu am putut accesa ${target.href}`, upstreamStatus: ev.status }, 424);
 
-      const psi = body.pagespeed === false ? null : await fetchPageSpeed(target.href, env);
+      const psi = await psiP;
       const evalResult = evaluate(ev, psi);
       const report = { url: target.href, ...evalResult };
       report.plan = buildActionPlan(report);
-      report.sources = { pagespeed: psi ? psi.source : 'unavailable' };
+      report.sources = { pagespeed: psi ? psi.source : 'unavailable', pagesChecked: ev.site ? ev.site.checked : 1,
+        wikidata: ev.ext ? (ev.ext.wikidata.ok ? 'ok' : 'unavailable') : 'off', press: ev.ext ? (ev.ext.press.ok ? 'ok' : 'unavailable') : 'off',
+        domainAge: ev.ext ? ((ev.ext.registered || ev.ext.firstArchive) ? 'ok' : 'unavailable') : 'off', commonCrawl: ev.ext ? (ev.ext.cc.ok ? 'ok' : 'unavailable') : 'off' };
       report.observationId = 'obs_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
       /* Ancorarea in timp. Un observationId spune CARE rulare; sesiunea spune
          DIN CE perioada face parte, iar cele trei momente spun cand exact.
