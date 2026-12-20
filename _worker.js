@@ -1027,7 +1027,8 @@ async function gatherExternal(target, ev, site) {
     }
     if (!cc.crawl) cc.crawl = cc.checked.join(', ');
   }
-  return { host, reg, brand, wikidata, registered, firstArchive, press, verifiedPress: verified, declaredPress: decl.length, cc };
+  const diag = { wd: wd.ok ? 'ok' : (wd.status + ' ' + (wd.error || '')), rdap: rdap.ok ? 'ok' : (rdap.status + ' ' + (rdap.error || '')), wb: wb.ok ? 'ok' : (wb.status + ' ' + (wb.error || '')), gdelt: gd.ok ? 'ok' : (gd.status + ' ' + (gd.error || '')), cc: ccinfo.ok ? 'ok' : (ccinfo.status + ' ' + (ccinfo.error || '')) };
+  return { host, reg, brand, wikidata, registered, firstArchive, press, verifiedPress: verified, declaredPress: decl.length, cc, diag };
 }
 
 const yearsSince = d => d ? (Date.now() - Date.parse(d)) / (365.25 * 864e5) : null;
@@ -3501,7 +3502,7 @@ async function handleRequest(request, env, ctx, requestId) {
       const evalResult = evaluate(ev, psi);
       const report = { url: target.href, ...evalResult };
       report.plan = buildActionPlan(report);
-      report.sources = { pagespeed: psi ? psi.source : 'unavailable', pagesChecked: ev.site ? ev.site.checked : 1,
+      report.sources = { diag: ev.ext ? ev.ext.diag : (ev.extError || null), pagespeed: psi ? psi.source : 'unavailable', pagesChecked: ev.site ? ev.site.checked : 1,
         wikidata: ev.ext ? (ev.ext.wikidata.ok ? 'ok' : 'unavailable') : 'off', press: ev.ext ? (ev.ext.press.ok ? 'ok' : 'unavailable') : 'off',
         domainAge: ev.ext ? ((ev.ext.registered || ev.ext.firstArchive) ? 'ok' : 'unavailable') : 'off', commonCrawl: ev.ext ? (ev.ext.cc.ok ? 'ok' : 'unavailable') : 'off' };
       report.observationId = 'obs_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
