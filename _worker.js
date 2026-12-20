@@ -967,11 +967,11 @@ async function gatherExternal(target, ev, site) {
     ? `("${host}" OR "${brand}")` + (fips ? ` sourcecountry:${fips}` : '')
     : `"${host}"`;
   const [wd, rdap, wb, gd, ccinfo] = await Promise.all([
-    extFetch('https://query.wikidata.org/sparql?format=json&query=' + encodeURIComponent(sparql), 12000),
+    extFetchRetry('https://query.wikidata.org/sparql?format=json&query=' + encodeURIComponent(sparql), 12000, false, 1500),
     extFetch('https://rdap.org/domain/' + reg, 5000),
     extFetch('https://web.archive.org/cdx/search/cdx?url=' + reg + '&limit=1&output=json&fl=timestamp', 9000),
-    extFetch('https://api.gdeltproject.org/api/v2/doc/doc?mode=artlist&format=json&maxrecords=75&timespan=3m&query=' + encodeURIComponent(gq), 15000),
-    extFetch('https://index.commoncrawl.org/collinfo.json', 6000)
+    extFetchRetry('https://api.gdeltproject.org/api/v2/doc/doc?mode=artlist&format=json&maxrecords=75&timespan=3m&query=' + encodeURIComponent(gq), 15000, false, 6000),
+    extFetchRetry('https://index.commoncrawl.org/collinfo.json', 6000, false, 2000)
   ]);
   /* Wikidata */
   let wikidata = { ok: wd.ok, items: [], wikipedia: 0 };
@@ -1031,6 +1031,12 @@ async function gatherExternal(target, ev, site) {
   return { host, reg, brand, wikidata, registered, firstArchive, press, verifiedPress: verified, declaredPress: decl.length, cc, diag };
 }
 
+async function extFetchRetry(url, ms, asText = false, waitMs = 5000) {
+  const r = await extFetch(url, ms, asText);
+  if (r.ok || (r.status && r.status !== 429 && r.status < 500)) return r;
+  await new Promise(res => setTimeout(res, waitMs));
+  return extFetch(url, ms, asText);
+}
 const yearsSince = d => d ? (Date.now() - Date.parse(d)) / (365.25 * 864e5) : null;
 
 /* evaluarea extinsa — intoarce null daca semnalul nu e tratat aici */
