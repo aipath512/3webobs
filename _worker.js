@@ -967,10 +967,10 @@ async function gatherExternal(target, ev, site) {
     ? `("${host}" OR "${brand}")` + (fips ? ` sourcecountry:${fips}` : '')
     : `"${host}"`;
   const [wd, rdap, wb, gd, ccinfo] = await Promise.all([
-    extFetch('https://query.wikidata.org/sparql?format=json&query=' + encodeURIComponent(sparql), 9000),
-    extFetch('https://rdap.org/domain/' + reg, 7000),
+    extFetch('https://query.wikidata.org/sparql?format=json&query=' + encodeURIComponent(sparql), 12000),
+    extFetch('https://rdap.org/domain/' + reg, 5000),
     extFetch('https://web.archive.org/cdx/search/cdx?url=' + reg + '&limit=1&output=json&fl=timestamp', 9000),
-    extFetch('https://api.gdeltproject.org/api/v2/doc/doc?mode=artlist&format=json&maxrecords=75&timespan=3m&query=' + encodeURIComponent(gq), 9000),
+    extFetch('https://api.gdeltproject.org/api/v2/doc/doc?mode=artlist&format=json&maxrecords=75&timespan=3m&query=' + encodeURIComponent(gq), 15000),
     extFetch('https://index.commoncrawl.org/collinfo.json', 6000)
   ]);
   /* Wikidata */
@@ -1183,7 +1183,7 @@ async function fetchPageSpeed(url, env) {
             + '?url=' + encodeURIComponent(url)
             + '&strategy=mobile&category=performance' + key;
   const ctrl = new AbortController();
-  const t = setTimeout(() => ctrl.abort(), 25000);
+  const t = setTimeout(() => ctrl.abort(), 50000);
   try {
     const r = await fetch(api, { signal: ctrl.signal });
     if (!r.ok) return null;
